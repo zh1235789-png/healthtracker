@@ -98,8 +98,6 @@ nav button{flex:1;padding:8px 0 7px;font-size:11px;color:var(--sub);display:flex
 nav button .i{font-size:20px;filter:grayscale(1);opacity:.6}
 nav button.on{color:var(--accent)}
 nav button.on .i{filter:none;opacity:1}
-nav a.navlink{flex:1;padding:8px 0 7px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600;text-decoration:none}
-nav a.navlink .i{font-size:20px}
 #sheet{position:fixed;inset:0;background:var(--overlay);z-index:50;display:none;align-items:flex-end;justify-content:center}
 #sheet.open{display:flex}
 #sheet .panel{background:var(--bg);width:100%;max-width:560px;max-height:92vh;border-radius:20px 20px 0 0;display:flex;flex-direction:column}
@@ -138,7 +136,6 @@ const TIMINGS = [['breakfast','朝食'],['lunch','昼食'],['dinner','夕食'],[
 const TIMING_LABEL = Object.fromEntries(TIMINGS);
 const CATS = ['食材','外食','市販','サプリ'];
 const WD = ['日','月','火','水','木','金','土'];
-const COACH_URL = 'https://zh1235789-png.github.io/workout-ai-coach/';
 
 const DEFAULT_PROFILE = {
   heightCm:170, weightGoalKg:70, bfGoalPct:15,
@@ -218,9 +215,7 @@ function render(){
 }
 function renderNav(){
   const items=[['today','🏠','Today'],['weight','⚖️','体重'],['food','🍽️','食事'],['settings','⚙️','設定']];
-  // 運動の記録は筋トレAIコーチ側で行う（別アプリへのリンク）
-  document.getElementById('nav').innerHTML = items.map(([k,i,l])=>`<button class="${state.tab===k?'on':''}" data-a="tab" data-v="${k}"><span class="i">${i}</span>${l}</button>`).join('')
-    + `<a href="${COACH_URL}" target="_blank" rel="noopener" class="navlink"><span class="i">🏋️</span>コーチ↗</a>`;
+  document.getElementById('nav').innerHTML = items.map(([k,i,l])=>`<button class="${state.tab===k?'on':''}" data-a="tab" data-v="${k}"><span class="i">${i}</span>${l}</button>`).join('');
 }
 function setHeader(title, sub, right=''){
   document.getElementById('hdr').innerHTML = `<div><h1>${esc(title)}</h1>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>${right}`;
