@@ -465,6 +465,7 @@ function renderSettings(){
     <button class="btn btn-secondary" data-a="exportData">バックアップを書き出す（JSON）</button>
     <label class="btn btn-secondary" style="margin-top:8px">バックアップ / Manus・コーチのデータを読み込む<input type="file" accept="application/json,.json" id="importFile" hidden></label>
     <div class="sub" style="margin-top:8px">Manus版の書き出しJSONと、このアプリのバックアップは<b>置き換え</b>で読み込みます。筋トレAIコーチのバックアップを選ぶと、体重・体脂肪率だけを<b>追加</b>します。</div></div>
+  ${kitchenCardHtml()}
   <div class="card"><h2>データ</h2><div class="sub">食事 ${db.meals.length}件 / 体重 ${db.weights.length}件 / プリセット ${db.presets.length}件 / セット ${db.sets.length}件</div>
     <button class="btn btn-danger" style="margin-top:10px" data-a="resetAll">すべてのデータを消去</button></div>`;
   document.getElementById('app').innerHTML=html;
@@ -795,6 +796,85 @@ function exportData(){
   toast('書き出しました'); render();
 }
 
+
+// ===== 食材とレシピの「🍳 作った」を食事に足す（非公開Gist kitchen-recipes.json を読むだけ。書き込まない） =====
+const KS_KEY='hmt_kitchen', KS_FILE='kitchen-recipes.json';
+let KS=(()=>{ try{ return JSON.parse(localStorage.getItem(KS_KEY)||'{}')||{}; }catch(e){ return {}; } })();
+function saveKS(){ try{ localStorage.setItem(KS_KEY, JSON.stringify(KS)); }catch(e){} }
+function timingAt(ts){ const h=new Date(ts||Date.now()).getHours(); return h<10?'breakfast':h<15?'lunch':h<17?'snack':'dinner'; }
+// 新しい「作った」を食事に足し、食材とレシピ側で取り消されたものは消す。14日より前の分は取り込まない
+function applyCookLog(doc){
+  const res={add:0, del:0, names:[]};
+  if(!doc || doc.app!=='kitchen-recipes' || !Array.isArray(doc.recipes)) return res;
+  const seen=db.meta.kitchenSeen=db.meta.kitchenSeen||{};
+  const cut=addDays(todayStr(),-14), live=new Set(), recipes=new Set();
+  for(const r of doc.recipes){
+    if(!r || !r.id) continue; recipes.add(r.id);
+    for(const e of Array.isArray(r.cookLog)?r.cookLog:[]){
+      if(!e || !e.id || !/^\d{4}-\d{2}-\d{2}$/.test(e.d||'')) continue;
+      live.add(e.id);
+      if(seen[e.id] || e.d<cut) continue;
+      seen[e.id]={d:e.d, r:r.id};
+      const name=`🍳 ${e.title||r.title||'レシピ'} 1食`;
+      db.meals.push({id:uid(), date:e.d, timing:timingAt(e.ts), name, kcal:num(e.kcal), p:num(e.p), f:num(e.f), c:num(e.c), supp:false, inc:true, src:'kitchen:'+e.id});
+      res.add++; res.names.push(name);
+    }
+  }
+  for(const id of Object.keys(seen)){
+    if(live.has(id)) continue;
+    const s=seen[id];
+    // レシピは残っているのに記録だけ無い＝「最後の記録を取り消す」。レシピごと消した場合は食べた記録として残す
+    if(recipes.has(s.r)){ const n=db.meals.length; db.meals=db.meals.filter(m=>m.src!=='kitchen:'+id); res.del+=n-db.meals.length; delete seen[id]; }
+    else if(s.d<addDays(todayStr(),-60)) delete seen[id];
+  }
+  if(res.add||res.del) save();
+  return res;
+}
+async function ksGh(path){
+  const r=await fetch('https://api.github.com'+path, {cache:'no-store', headers:{'Authorization':'Bearer '+KS.token, 'Accept':'application/vnd.github+json'}});
+  if(!r.ok) throw new Error(r.status===401?'トークンが無効か期限切れです':(r.status===403||r.status===404)?'トークンにgist権限がありません（'+r.status+'）':'GitHubエラー '+r.status);
+  return r.json();
+}
+let ksBusy=false;
+async function kitchenPull(manual){
+  if(!KS.token || ksBusy) return;
+  ksBusy=true;
+  try{
+    if(!KS.gistId){
+      const list=await ksGh('/gists?per_page=100');
+      const g=list.find(x=>x.files && x.files[KS_FILE]);
+      if(!g) throw new Error('食材とレシピの同期用Gistが見つかりません（先に食材とレシピで同期を接続してください）');
+      KS.gistId=g.id;
+    }
+    const g=await ksGh('/gists/'+KS.gistId);
+    const f=g.files && g.files[KS_FILE];
+    if(!f) throw new Error('Gistに '+KS_FILE+' がありません');
+    let text=f.content;
+    if(f.truncated) text=await (await fetch(f.raw_url,{cache:'no-store'})).text();
+    const res=applyCookLog(JSON.parse(text));
+    KS.last=Date.now(); KS.err='';
+    if(res.add||res.del){ render(); toast(res.add?`食材とレシピから${res.add}品を記録しました`:`取り消された${res.del}品を削除しました`); }
+    else if(manual) toast('新しい「作った」はありません');
+  }catch(e){
+    KS.err=(navigator.onLine===false)?'オフライン':e.message;
+    if(manual) toast(KS.err);
+  }
+  saveKS(); ksBusy=false;
+  if(state.tab==='settings' && !sheetRender) render();
+}
+function kitchenCardHtml(){
+  const st=KS.err?`<div class="alert">⚠️ ${esc(KS.err)}</div>`:KS.last?`<div class="sub" style="margin-bottom:8px">最終確認：${new Date(KS.last).toLocaleString('ja-JP')}</div>`:'';
+  if(KS.token) return `<div class="card"><h2>🍳 食材とレシピから取り込む</h2>${st}
+    <div class="sub" style="margin-bottom:8px">食材とレシピで「🍳 作った」を押すと、1食分のPFCをその日の食事に足します（時刻で朝食・昼食・補食・夕食を選びます。量が違えば食事ログで直してください）。開いたとき・画面に戻ったときに確かめます。</div>
+    <button class="btn btn-secondary" data-a="ksPull">今すぐ確かめる</button>
+    <button class="btn btn-secondary" style="margin-top:8px" data-a="ksOff">この端末の連携を解除</button></div>`;
+  return `<div class="card"><h2>🍳 食材とレシピから取り込む</h2>
+    <div class="sub" style="margin-bottom:8px">食材とレシピで「🍳 作った」を押したレシピの1食分のPFCを、自動で食事に足します。食材とレシピの同期に使っているトークン（ghp_…、gist権限）を貼ってください。読むだけで、Gistには書き込みません。</div>
+    <input id="ksToken" type="password" autocomplete="off" placeholder="ghp_…">
+    <button class="btn btn-primary" style="margin-top:8px" data-a="ksOn">接続</button>
+    <div class="sub" style="margin-top:8px">トークンはこの端末の中にだけ保存され、GitHub以外には送られません。</div></div>`;
+}
+
 // ===== イベント =====
 document.addEventListener('click', async e=>{
   const el=e.target.closest('[data-a]'); if(!el || el.tagName==='INPUT') return;
@@ -802,6 +882,9 @@ document.addEventListener('click', async e=>{
   switch(a){
     case 'tab': state.tab=v; state.trainerOpen=false; window.scrollTo(0,0); render(); break;
     case 'closeSheet': closeSheet(); break;
+    case 'ksOn': { const t=(document.getElementById('ksToken')||{}).value||''; if(!t.trim()){ toast('トークンを貼ってください'); break; } KS={token:t.trim()}; saveKS(); render(); kitchenPull(true); break; }
+    case 'ksOff': if(confirm('この端末の連携を解除しますか？（記録済みの食事は残ります）')){ KS={}; saveKS(); render(); } break;
+    case 'ksPull': kitchenPull(true); break;
     // Today
     case 'setType': db.training[state.date]= db.training[state.date]===v? undefined : v; if(!db.training[state.date]) delete db.training[state.date]; save(); render(); break;
     case 'shiftDate': state.date=addDays(state.date, +v); state.trainerOpen=false; render(); break;
@@ -915,10 +998,11 @@ document.addEventListener('change', e=>{
 });
 document.getElementById('sheet').addEventListener('click', e=>{ if(e.target.id==='sheet') closeSheet(); });
 // 日付が変わったら Today を今日に戻す
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && state.lastDay!==todayStr()){ state.lastDay=todayStr(); state.date=todayStr(); render(); } });
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) return; if(state.lastDay!==todayStr()){ state.lastDay=todayStr(); state.date=todayStr(); render(); } kitchenPull(); });
 state.lastDay=todayStr();
 importFromHash();
 render();
+kitchenPull();
 window.addEventListener('hashchange', ()=>{ importFromHash(); render(); });
 </script>
 </body>
