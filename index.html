@@ -125,6 +125,7 @@ svg text{font-family:inherit}
 'use strict';
 // ===== 定数 =====
 const KEY = 'hmt_v1';
+const APP_VERSION = '2026-12-05.1';
 const TYPES = {
   training:{label:'トレーニング',short:'筋トレ',icon:'🏋️'},
   cardio:{label:'有酸素',short:'有酸素',icon:'🏃'},
@@ -482,7 +483,7 @@ function renderSettings(){
     <label class="btn btn-secondary" style="margin-top:8px">バックアップ / Manus・コーチのデータを読み込む<input type="file" accept="application/json,.json" id="importFile" hidden></label>
     <div class="sub" style="margin-top:8px">Manus版の書き出しJSONと、このアプリのバックアップは<b>置き換え</b>で読み込みます。筋トレAIコーチのバックアップを選ぶと、体重・体脂肪率だけを<b>追加</b>します。</div></div>
   ${kitchenCardHtml()}
-  <div class="card"><h2>データ</h2><div class="sub">食事 ${db.meals.length}件 / 体重 ${db.weights.length}件 / プリセット ${db.presets.length}件 / セット ${db.sets.length}件</div>
+  <div class="card"><h2>データ</h2><div class="sub">HealthTracker v${APP_VERSION}</div><div class="sub">食事 ${db.meals.length}件 / 体重 ${db.weights.length}件 / プリセット ${db.presets.length}件 / セット ${db.sets.length}件</div>
     <button class="btn btn-danger" style="margin-top:10px" data-a="resetAll">すべてのデータを消去</button></div>`;
   document.getElementById('app').innerHTML=html;
 }
@@ -1020,6 +1021,7 @@ importFromHash();
 render();
 kitchenPull();
 window.addEventListener('hashchange', ()=>{ importFromHash(); render(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
