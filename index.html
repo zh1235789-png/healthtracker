@@ -127,7 +127,7 @@ svg text{font-family:inherit}
 'use strict';
 // ===== 定数 =====
 const KEY = 'hmt_v1';
-const APP_VERSION = '2026-12-05.4';
+const APP_VERSION = '2026-12-05.5';
 const TYPES = {
   training:{label:'トレーニング',short:'筋トレ',icon:'🏋️'},
   cardio:{label:'有酸素',short:'有酸素',icon:'🏃'},
@@ -156,6 +156,7 @@ const DEFAULT_PRESETS = [
 const SEED_PRESETS = [
   {key:'oikos-plain-mutou', name:'オイコス プレーン無糖', unitLabel:'1カップ', unitG:113, kcal:72, p:13, f:0, c:4.4, fib:0, category:'市販'},
   {key:'blueberry-raw', name:'ブルーベリー', unitLabel:'100g', unitG:100, kcal:48, p:0.5, f:0.1, c:12.9, fib:3.3, category:'食材'},
+  {key:'manuka-honey-tsp', name:'マヌカハニー', unitLabel:'小さじ1', unitG:7, kcal:23, p:0, f:0, c:5.7, fib:0, category:'食材'},
 ];
 
 // 手持ち食品の食物繊維（g／登録した1単位あたり）。成分表の値か、市販品・外食は材料からの推定。

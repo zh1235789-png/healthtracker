@@ -28,3 +28,11 @@ test('ブルーベリーも食材に足される', () => {
   assert.equal(b[0].category, '食材');
   assert.equal(b[0].kcal, 48);
 });
+
+test('マヌカハニー（小さじ1）も足される', () => {
+  const app = loadApp({ storage: { [KEY]: JSON.stringify({ presets: [] }) } });
+  const m = app.$('db').presets.filter((p) => p.name === 'マヌカハニー');
+  assert.equal(m.length, 1);
+  assert.equal(m[0].unitLabel, '小さじ1');
+  assert.equal(m[0].kcal, 23);
+});
