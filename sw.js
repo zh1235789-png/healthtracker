@@ -1,9 +1,11 @@
-const CACHE = 'healthtracker-v3';
+const CACHE = 'healthtracker-v4';
 const FILES = ['./', './index.html', './icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
-// ネット優先・圏外ではキャッシュ
+// ネット優先・圏外ではキャッシュ。ブラウザのHTTPキャッシュ（GitHub Pagesは10分）を通さず必ずサーバーに確かめる
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return; // GitHub APIなど外部はキャッシュしない
-  e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+    .then(r => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); } return r; })
+    .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
 });

@@ -127,7 +127,7 @@ svg text{font-family:inherit}
 'use strict';
 // ===== 定数 =====
 const KEY = 'hmt_v1';
-const APP_VERSION = '2026-12-05.3';
+const APP_VERSION = '2026-12-05.4';
 const TYPES = {
   training:{label:'トレーニング',short:'筋トレ',icon:'🏋️'},
   cardio:{label:'有酸素',short:'有酸素',icon:'🏃'},
@@ -1098,7 +1098,12 @@ importFromHash();
 render();
 kitchenPull();
 window.addEventListener('hashchange', ()=>{ importFromHash(); render(); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // 新しい版のService Workerに切り替わったら1回だけ読み直す（開いたまま更新が届く）
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+}
 </script>
 </body>
 </html>
