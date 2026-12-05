@@ -82,6 +82,8 @@ label.f{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px;font-wei
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.cfb{color:var(--ok)}
 .stat{background:var(--track);border-radius:12px;padding:10px}
 .stat .k{font-size:11px;color:var(--sub)} .stat .v{font-size:18px;font-weight:800;margin-top:2px}
 .down{color:var(--ok)} .up{color:var(--danger)}
@@ -125,7 +127,7 @@ svg text{font-family:inherit}
 'use strict';
 // ===== 定数 =====
 const KEY = 'hmt_v1';
-const APP_VERSION = '2026-12-05.2';
+const APP_VERSION = '2026-12-05.3';
 const TYPES = {
   training:{label:'トレーニング',short:'筋トレ',icon:'🏋️'},
   cardio:{label:'有酸素',short:'有酸素',icon:'🏃'},
@@ -152,9 +154,34 @@ const DEFAULT_PRESETS = [
 
 // 本人の依頼で後から足す市販品。各端末で1回だけ入れる（消したら戻さない）
 const SEED_PRESETS = [
-  {key:'oikos-plain-mutou', name:'オイコス プレーン無糖', unitLabel:'1カップ', unitG:113, kcal:72, p:13, f:0, c:4.4, category:'市販'},
-  {key:'blueberry-raw', name:'ブルーベリー', unitLabel:'100g', unitG:100, kcal:48, p:0.5, f:0.1, c:12.9, category:'食材'},
+  {key:'oikos-plain-mutou', name:'オイコス プレーン無糖', unitLabel:'1カップ', unitG:113, kcal:72, p:13, f:0, c:4.4, fib:0, category:'市販'},
+  {key:'blueberry-raw', name:'ブルーベリー', unitLabel:'100g', unitG:100, kcal:48, p:0.5, f:0.1, c:12.9, fib:3.3, category:'食材'},
 ];
+
+// 手持ち食品の食物繊維（g／登録した1単位あたり）。成分表の値か、市販品・外食は材料からの推定。
+// fib が未設定（undefined）の食品にだけ入れる。手で直した値は上書きしない
+const FIBER_BY_NAME = {
+  'トップバリューギリシャヨーグルト':0, 'ツナパックドンキ':0, 'セブン焼き鳥丼':1.5, 'オイコスヨーグルトブルーベリー':0.3,
+  'スタバラテ無脂肪':0, 'Oikos protein drink':0, 'BBスムージー（オートミール30g）':5, 'チキンマスタード':1.5,
+  '金色の干し芋':3, 'むきえび':0, 'オイコス18無糖':0, '白米':1.5, '鶏胸肉（皮なし）':0, '卵':0, 'ブロッコリー':5.1,
+  '納豆':3, 'サーモン':0, 'バナナ':1.1, 'ホエイプロテイン':0, 'EAA':0, 'ブルーベリー豆乳スムージー（P25）':2,
+  'ゆで卵':0, 'ザバス プロテイン':0, 'ザバス ソイプロテインバー':3, '焼き魚定食（かます等）':3, 'チキンカレー（一般）':3,
+  'ヒレカツカレー（一般）':3, 'なか卯 親子丼（並）':1.5, 'チキン丼＋サラダ（一般）':3.5, 'マルトデキストリン':0,
+  '麦ごはん100g':2, 'ブロッコリーチキンエッグ':2, 'かぼちゃの種':0.7, '砂肝ゆで100g':0, 'カフェラテM（サンマルク）':0,
+  'ミックスナッツ':1.5, 'キウイ':2.3, 'タンパク質が摂れる参鶏湯':1.5, '豆腐（木綿）':1.1,
+  'オイコス プレーン無糖':0, 'ブルーベリー':3.3,
+};
+const FIBER_GOAL = 25;
+function fillFiber(o){
+  for(const p of o.presets){ if(p.fib===undefined && Object.hasOwn(FIBER_BY_NAME, p.name)) p.fib=FIBER_BY_NAME[p.name]; }
+  // 食品から記録した過去の食事（「名前 × 量 (単位)」）にも、分かる分だけ入れる
+  const byName=new Map(o.presets.filter(p=>p.fib!=null).map(p=>[p.name,p.fib]));
+  for(const m of o.meals){
+    if(m.fib!==undefined) continue;
+    const mm=String(m.name||'').match(/^(.*) × ([\d.]+)(?: \(.*\))?$/);
+    if(mm && byName.has(mm[1])) m.fib=r1(byName.get(mm[1])*parseFloat(mm[2]));
+  }
+}
 
 // ===== ユーティリティ =====
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -166,6 +193,7 @@ function todayStr(){ return ds(new Date()); }
 function addDays(s,n){ const d=pd(s); d.setDate(d.getDate()+n); return ds(d); }
 function jpDate(s){ const d=pd(s); return `${d.getMonth()+1}月${d.getDate()}日(${WD[d.getDay()]})`; }
 function r1(n){ return Math.round(n*10)/10; }
+function optNum(v){ return String(v??'').trim()===''?null:num(v); }
 function num(v,def=0){ const n=parseFloat(String(v).replace(/[^\d.\-]/g,'')); return isFinite(n)?n:def; }
 function fmt(n){ return Math.round(n).toLocaleString('ja-JP'); }
 function sign(n,d=1){ const v=n.toFixed(d); return (n>0?'+':'')+v; }
@@ -187,6 +215,7 @@ function load(){
   o.comments = o.comments || {};
   o.meta = o.meta || {};
   addSeedPresets(o);
+  fillFiber(o);
   return o;
 }
 function addSeedPresets(o){
@@ -213,8 +242,8 @@ function targets(date){
 }
 function mealsOn(date){ return db.meals.filter(m=>m.date===date); }
 function sumMeals(list){
-  const s={kcal:0,p:0,f:0,c:0};
-  for(const m of list){ if(m.inc===false) continue; s.kcal+=m.kcal; s.p+=m.p; s.f+=m.f; s.c+=m.c; }
+  const s={kcal:0,p:0,f:0,c:0,fib:0,fibMissing:0};
+  for(const m of list){ if(m.inc===false) continue; s.kcal+=m.kcal; s.p+=m.p; s.f+=m.f; s.c+=m.c; if(m.fib==null||m.fib==='') s.fibMissing++; else s.fib+=num(m.fib); }
   return s;
 }
 // 体重のある記録だけ（体脂肪率だけの日は除く）
@@ -276,6 +305,7 @@ function renderToday(){
     ${pfcRow('P','タンパク質',s.p,tg.p,'--p')}
     ${pfcRow('F','脂質',s.f,tg.f,'--f')}
     ${pfcRow('C','炭水化物',s.c,tg.c,'--c')}
+    ${fibRow(s)}
   </div>`;
 
   html += `<div class="between" style="margin:18px 2px 0"><b style="font-size:18px">食事ログ</b>
@@ -286,12 +316,54 @@ function renderToday(){
   for(const [k,label] of TIMINGS){
     const g=meals.filter(m=>m.timing===k); if(!g.length) continue;
     const gs=sumMeals(g);
-    html += `<div class="group-h"><span>${label}</span><span class="t">${fmt(gs.kcal)} kcal <span class="cp">P${Math.round(gs.p)}g</span> <span class="cf">F${Math.round(gs.f)}g</span> <span class="cc">C${Math.round(gs.c)}g</span></span></div>`;
+    html += `<div class="group-h"><span>${label}</span><span class="t">${fmt(gs.kcal)} kcal <span class="cp">P${Math.round(gs.p)}g</span> <span class="cf">F${Math.round(gs.f)}g</span> <span class="cc">C${Math.round(gs.c)}g</span>${gs.fib?` <span class="cfb">繊${r1(gs.fib)}g</span>`:''}</span></div>`;
     html += g.map(mealItem).join('');
   }
   html += `<div style="height:8px"></div>` + trainerCard(date);
   document.getElementById('app').innerHTML = html;
 }
+function fibRow(s){
+  const t=FIBER_GOAL, v=s.fib, pct=Math.min(100,v/t*100);
+  return `<div class="pfc-row"><div class="between"><span>食物繊維</span><span class="num"><b style="color:var(--ok)">${r1(v)}g</b><span class="sub"> / ${t}g ${v>=t?'達成':`残${r1(t-v)}g`}</span></span></div>
+  <div class="bar"><i style="width:${pct}%;background:var(--ok)"></i></div>${s.fibMissing?`<div class="sub" style="margin-top:2px">食物繊維が未入力の食事 ${s.fibMissing}件（✏️で入れられます）</div>`:''}</div>`;
+}
+// 食物繊維が未入力の食品を、Claudeに推定してもらって一括で入れる（チャット貼付け方式）
+function fiberMissing(){ return db.presets.filter(p=>p.fib==null); }
+function fiberMissingCard(){
+  const n=fiberMissing().length; if(!n) return '';
+  return `<div class="card"><b>食物繊維が未入力の食品 ${n}件</b>
+    <div class="sub" style="margin:4px 0 8px">プロンプトをコピーしてClaudeに送り、返ってきたJSONを貼ると一括で入ります。</div>
+    <div class="row"><button class="btn btn-secondary" data-a="copyFiberPrompt">プロンプトをコピー</button><a class="btn btn-secondary" href="https://claude.ai/new" target="_blank" rel="noopener" style="text-decoration:none;width:auto;padding:13px 16px">Claude ↗</a></div>
+    <textarea id="fibReply" style="margin-top:8px" placeholder='{"items":[{"name":"…","fiber_g":1.2}]}'></textarea>
+    <button class="btn btn-primary" style="margin-top:8px" data-a="applyFiber">貼った内容で入れる</button></div>`;
+}
+function fiberPrompt(){
+  return `次の食品それぞれの食物繊維(g)を、書いてある「1単位」あたりで推定してください。日本食品標準成分表（八訂）か商品の栄養成分表示を優先し、無ければ一般的な材料から推定してください。
+${fiberMissing().map(p=>`- ${p.name}（1単位: ${p.unitLabel||'1食'}${p.unitG?` = ${p.unitG}g`:''}、${Math.round(p.kcal)}kcal P${r1(p.p)} F${r1(p.f)} C${r1(p.c)}）`).join('\n')}
+
+次のJSONだけを返してください（nameは上の食品名をそのまま）：
+{"items":[{"name":"食品名","fiber_g":数値}]}`;
+}
+function applyFiberReply(text){
+  const items=parseEstimateLoose(text);
+  let n=0;
+  for(const o of items){
+    const name=String(o.name||'').trim(), v=o.fiber_g??o.fiber??o.fib;
+    if(v==null || !isFinite(num(v,NaN))) continue;
+    const p=db.presets.find(x=>x.name===name && x.fib==null); if(!p) continue;
+    p.fib=r1(num(v)); n++;
+  }
+  if(n){ fillFiber(db); save(); }
+  return n;
+}
+function parseEstimateLoose(text){
+  const raw=String(text||'').trim(), fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  for(const c of [fence&&fence[1], extractJson(fence?fence[1]:raw), raw].filter(Boolean)){
+    for(const a of [c, c.replace(/[“”]/g,'"').replace(/,\s*([}\]])/g,'$1')]){ try{ const o=JSON.parse(a); return Array.isArray(o)?o:Array.isArray(o.items)?o.items:[o]; }catch(e){} }
+  }
+  return [];
+}
+function fibTxt(v){ return v==null||v===''?'':` <span class="cfb">繊${r1(num(v))}</span>`; }
 function pfcRow(k,label,v,t,color){
   const over=v>t, pct=Math.min(100,v/t*100);
   return `<div class="pfc-row"><div class="between"><span>${k} ${label}</span><span class="num"><b style="color:var(${color})">${Math.round(v)}g</b><span class="sub"> / ${Math.round(t)}g ${over?`<span class="over">超過${Math.round(v-t)}g</span>`:`残${Math.round(t-v)}g`}</span></span></div>
@@ -299,7 +371,7 @@ function pfcRow(k,label,v,t,color){
 }
 function mealItem(m){
   return `<div class="item"><div class="grow"><div class="name">${esc(m.name)}${m.inc===false?'<span class="tag">除外</span>':''}</div>
-    <div class="meta">${fmt(m.kcal)} kcal · <span class="cp">P${r1(m.p)}</span> <span class="cf">F${r1(m.f)}</span> <span class="cc">C${r1(m.c)}</span></div></div>
+    <div class="meta">${fmt(m.kcal)} kcal · <span class="cp">P${r1(m.p)}</span> <span class="cf">F${r1(m.f)}</span> <span class="cc">C${r1(m.c)}</span>${fibTxt(m.fib)}</div></div>
     <button class="icon-btn" data-a="mealToPreset" data-id="${m.id}" aria-label="プリセットに保存">🔖</button>
     <button class="icon-btn" data-a="editMeal" data-id="${m.id}" aria-label="編集">✏️</button>
     <button class="icon-btn" data-a="delMeal" data-id="${m.id}" aria-label="削除">🗑️</button></div>`;
@@ -326,7 +398,7 @@ function trainerPrompt(date){
   const ws=sortedWeights(), last=ws[ws.length-1], fs=sortedFats(), lf=fs[fs.length-1];
   const w7=avgBetween(ws, addDays(date,-6), date), w7p=avgBetween(ws, addDays(date,-13), addDays(date,-7));
   const night = date<todayStr() || new Date().getHours()>=21;
-  const lines = mealsOn(date).map(m=>`- ${TIMING_LABEL[m.timing]||m.timing}: ${m.name}（${Math.round(m.kcal)}kcal P${r1(m.p)} F${r1(m.f)} C${r1(m.c)}）${m.inc===false?' ※集計外':''}`).join('\n') || '- （まだ記録なし）';
+  const lines = mealsOn(date).map(m=>`- ${TIMING_LABEL[m.timing]||m.timing}: ${m.name}（${Math.round(m.kcal)}kcal P${r1(m.p)} F${r1(m.f)} C${r1(m.c)}${m.fib!=null&&m.fib!==''?` 繊維${r1(num(m.fib))}g`:''}）${m.inc===false?' ※集計外':''}`).join('\n') || '- （まだ記録なし）';
   return `あなたは体重管理をサポートするパーソナルトレーナーです。
 
 ユーザー情報：身長${p.heightCm}cm、現在体重${last?last.kg+'kg':'未記録'}、目標体重${p.weightGoalKg}kg、体脂肪率${lf?lf.fat+'%（'+jpDate(lf.date)+'）':'未測定'}、目標体脂肪率${p.bfGoalPct}%。
@@ -338,6 +410,7 @@ ${jpDate(date)}のモード：${TYPES[tg.type].label}（目標 ${fmt(tg.kcal)}kc
   タンパク質：${Math.round(s.p)}g / ${rest(tg.p-s.p,'g')}
   脂質：${Math.round(s.f)}g / ${rest(tg.f-s.f,'g')}
   炭水化物：${Math.round(s.c)}g / ${rest(tg.c-s.c,'g')}
+  食物繊維：${r1(s.fib)}g / 目標${FIBER_GOAL}g${s.fibMissing?`（未入力の食事${s.fibMissing}件は含まない）`:''}
 
 食事ログ：
 ${lines}
@@ -444,9 +517,9 @@ function renderFood(){
   if(state.foodTab==='preset'){
     const list=presetsSorted().filter(p=>state.foodCat==='すべて'||p.category===state.foodCat);
     html+=`<div class="chips">${['すべて',...CATS].map(c=>`<button class="${state.foodCat===c?'on':''}" data-a="foodCat" data-v="${c}">${c}</button>`).join('')}</div>
-      <button class="btn btn-secondary" style="margin-bottom:10px" data-a="newPreset">＋ 新しい食品を追加</button>`;
+      <button class="btn btn-secondary" style="margin-bottom:10px" data-a="newPreset">＋ 新しい食品を追加</button>${fiberMissingCard()}`;
     html+= list.length? list.map(p=>`<div class="item"><div class="grow"><div class="name">${esc(p.name)}<span class="tag">${esc(p.category)}</span>${p.inc===false?'<span class="tag">除外</span>':''}</div>
-      <div class="meta">${esc(p.unitLabel||'')} · ${fmt(p.kcal)} kcal · <span class="cp">P${r1(p.p)}</span> <span class="cf">F${r1(p.f)}</span> <span class="cc">C${r1(p.c)}</span></div></div>
+      <div class="meta">${esc(p.unitLabel||'')} · ${fmt(p.kcal)} kcal · <span class="cp">P${r1(p.p)}</span> <span class="cf">F${r1(p.f)}</span> <span class="cc">C${r1(p.c)}</span>${p.fib!=null?fibTxt(p.fib):' <span class="sub">繊維—</span>'}</div></div>
       ${state.foodCat==='すべて'?'':`<button class="icon-btn" data-a="movePreset" data-id="${p.id}" data-v="-1">↑</button><button class="icon-btn" data-a="movePreset" data-id="${p.id}" data-v="1">↓</button>`}
       <button class="icon-btn" data-a="editPreset" data-id="${p.id}">✏️</button></div>`).join('') : '<div class="empty">このカテゴリに食品がありません</div>';
     if(state.foodCat==='すべて' && list.length>1) html+='<div class="sub" style="text-align:center">並び替えはカテゴリを選ぶと ↑↓ で行えます</div>';
@@ -521,7 +594,7 @@ function addMealBody(){
     if(sheet.est){
       h+=`<div class="step" id="estTop"><span class="n">3</span>推定結果（編集可能）</div>`;
       h+=sheet.est.map((e,i)=>`<div class="est"><div class="row"><input data-est="${i}" data-k="name" value="${esc(e.name)}" placeholder="食事名"><button class="icon-btn" data-a="estDel" data-v="${i}">✕</button></div>
-        <div class="grid4" style="margin-top:6px">${[['kcal','kcal'],['p','P g'],['f','F g'],['c','C g']].map(([k,l])=>`<div><label class="f" style="margin-top:0">${l}</label><input type="number" inputmode="decimal" data-est="${i}" data-k="${k}" value="${e[k]}"></div>`).join('')}</div></div>`).join('');
+        <div class="grid5" style="margin-top:6px">${[['kcal','kcal'],['p','P g'],['f','F g'],['c','C g'],['fib','繊維g']].map(([k,l])=>`<div><label class="f" style="margin-top:0">${l}</label><input type="number" inputmode="decimal" data-est="${i}" data-k="${k}" value="${e[k]??''}"></div>`).join('')}</div></div>`).join('');
       if(sheet.est.length){
         const t=sumMeals(sheet.est.map(e=>({kcal:num(e.kcal),p:num(e.p),f:num(e.f),c:num(e.c)})));
         h+=`<div class="sub" style="margin:4px 0 8px">合計 ${fmt(t.kcal)} kcal · P${r1(t.p)} F${r1(t.f)} C${r1(t.c)}</div><button class="btn btn-primary" data-a="addEstimate">この内容で追加（${sheet.est.length}品）</button>`;
@@ -547,7 +620,7 @@ function pickListHtml(){
     const t=sumMeals(selIds.map(id=>scaled(db.presets.find(p=>p.id===id), sheet.sel[id])).filter(Boolean));
     h+=`<button class="btn btn-primary" style="margin-bottom:10px" data-a="addPresets">${selIds.length}品をまとめて追加（${fmt(t.kcal)} kcal）</button>`;
   }
-  h+= list.length? list.map(p=>{const qn=sheet.sel[p.id]; return `<div class="pick ${qn?'on':''}"><div class="grow" data-a="togglePick" data-id="${p.id}" style="cursor:pointer"><div class="name" style="font-weight:600">${esc(p.name)}</div><div class="meta sub">${esc(p.unitLabel||'')} · ${fmt(p.kcal)}kcal · P${r1(p.p)} F${r1(p.f)} C${r1(p.c)}</div></div>
+  h+= list.length? list.map(p=>{const qn=sheet.sel[p.id]; return `<div class="pick ${qn?'on':''}"><div class="grow" data-a="togglePick" data-id="${p.id}" style="cursor:pointer"><div class="name" style="font-weight:600">${esc(p.name)}</div><div class="meta sub">${esc(p.unitLabel||'')} · ${fmt(p.kcal)}kcal · P${r1(p.p)} F${r1(p.f)} C${r1(p.c)}${p.fib!=null?` 繊${r1(p.fib)}`:''}</div></div>
       ${qn?`<div class="qty"><button data-a="qty" data-id="${p.id}" data-v="-0.5">−</button><span>×${qn}</span><button data-a="qty" data-id="${p.id}" data-v="0.5">＋</button></div>`:`<button class="icon-btn" data-a="togglePick" data-id="${p.id}">＋</button>`}</div>`;}).join('')
     : `<div class="empty">${q?`「${esc(q)}」に一致する食品がありません`:'このカテゴリに食品がありません'}</div>`;
   return h;
@@ -558,20 +631,20 @@ function setPickListHtml(){
 }
 function scaled(p,q){
   if(!p) return null;
-  return {name:`${p.name} × ${q}${p.unitLabel?` (${p.unitLabel})`:''}`, kcal:r1(p.kcal*q), p:r1(p.p*q), f:r1(p.f*q), c:r1(p.c*q), supp:!!p.supp, inc:p.inc!==false};
+  return {name:`${p.name} × ${q}${p.unitLabel?` (${p.unitLabel})`:''}`, kcal:r1(p.kcal*q), p:r1(p.p*q), f:r1(p.f*q), c:r1(p.c*q), fib:p.fib==null?null:r1(p.fib*q), supp:!!p.supp, inc:p.inc!==false};
 }
 function addMeals(items, timing){
-  for(const it of items) db.meals.push({id:uid(), date:state.date, timing, name:it.name, kcal:num(it.kcal), p:num(it.p), f:num(it.f), c:num(it.c), supp:!!it.supp, inc:it.inc!==false});
+  for(const it of items) db.meals.push({id:uid(), date:state.date, timing, name:it.name, kcal:num(it.kcal), p:num(it.p), f:num(it.f), c:num(it.c), fib:(it.fib==null||it.fib==='')?null:num(it.fib), supp:!!it.supp, inc:it.inc!==false});
   save();
 }
 function estimatePrompt(text){
-  return `以下の食事のカロリーとPFCを推定してください。量の記載がない場合は日本の一般的な1人前として推定してください。写真が添付されていれば、それも参考にしてください。
+  return `以下の食事のカロリー・PFC・食物繊維を推定してください。量の記載がない場合は日本の一般的な1人前として推定してください。写真が添付されていれば、それも参考にしてください。
 
 食事：
 ${text || '（添付の写真を参照）'}
 
 品目ごとに分けて、次のJSONだけを返してください（説明文は不要）：
-{"items":[{"name":"品目名と量","kcal":数値,"protein_g":数値,"fat_g":数値,"carb_g":数値}]}`;
+{"items":[{"name":"品目名と量","kcal":数値,"protein_g":数値,"fat_g":数値,"carb_g":数値,"fiber_g":数値}]}`;
 }
 
 // ----- JSON 解析（Claudeの回答から） -----
@@ -601,6 +674,7 @@ function parseEstimate(text){
     p: r1(num(o.protein_g??o.protein??o.p)),
     f: r1(num(o.fat_g??o.fat??o.f)),
     c: r1(num(o.carb_g??o.carbs_g??o.carbohydrate_g??o.carb??o.carbs??o.c)),
+    fib: (o.fiber_g??o.fiber??o.dietary_fiber_g??o.fib)==null ? '' : r1(num(o.fiber_g??o.fiber??o.dietary_fiber_g??o.fib)),
   })).filter(o=>o.kcal>0||o.p>0||o.f>0||o.c>0);
   if(!items.length) throw new Error('カロリー・PFCの数値が読み取れませんでした');
   return items;
@@ -611,7 +685,7 @@ function openMealEdit(id){
   const m=db.meals.find(x=>x.id===id); if(!m) return;
   sheet={kind:'meal', id};
   openSheet('食事ログを編集', ()=>`<label class="f">食品名</label><input id="eName" value="${esc(m.name)}">
-    <div class="grid4">${[['kcal','kcal'],['p','P (g)'],['f','F (g)'],['c','C (g)']].map(([k,l])=>`<div><label class="f">${l}</label><input id="e_${k}" type="number" inputmode="decimal" value="${m[k]}"></div>`).join('')}</div>
+    <div class="grid5">${[['kcal','kcal'],['p','P (g)'],['f','F (g)'],['c','C (g)'],['fib','繊維(g)']].map(([k,l])=>`<div><label class="f">${l}</label><input id="e_${k}" type="number" inputmode="decimal" value="${m[k]??''}"></div>`).join('')}</div>
     ${timingSelect(m.timing)}
     <label class="row" style="margin-top:12px"><input type="checkbox" id="eInc" ${m.inc!==false?'checked':''} style="width:auto"> 集計に含める</label>
     <button class="btn btn-primary" style="margin-top:14px" data-a="saveMealEdit">更新する</button>`);
@@ -621,7 +695,7 @@ function presetForm(p, isNew){
     <div class="grid3"><div><label class="f">単位ラベル</label><input id="fUnit" value="${esc(p.unitLabel||'')}" placeholder="例: 100g"></div>
     <div><label class="f">基準g数</label><input id="fUnitG" type="number" inputmode="decimal" value="${p.unitG??''}"></div>
     <div><label class="f">カテゴリ</label><select id="fCat">${CATS.map(c=>`<option ${p.category===c?'selected':''}>${c}</option>`).join('')}</select></div></div>
-    <div class="grid4">${[['kcal','kcal *'],['p','P (g)'],['f','F (g)'],['c','C (g)']].map(([k,l])=>`<div><label class="f">${l}</label><input id="f_${k}" type="number" inputmode="decimal" value="${p[k]??''}"></div>`).join('')}</div>
+    <div class="grid5">${[['kcal','kcal *'],['p','P (g)'],['f','F (g)'],['c','C (g)'],['fib','繊維(g)']].map(([k,l])=>`<div><label class="f">${l}</label><input id="f_${k}" type="number" inputmode="decimal" value="${p[k]??''}"></div>`).join('')}</div>
     <label class="row" style="margin-top:12px"><input type="checkbox" id="fInc" ${p.inc!==false?'checked':''} style="width:auto"> カロリー・PFCの集計に含める（クレアチン等はオフ）</label>
     <button class="btn btn-primary" style="margin-top:14px" data-a="savePreset">${isNew?'追加':'保存'}</button>
     ${isNew?'':'<button class="btn btn-danger" style="margin-top:8px" data-a="delPreset">削除</button>'}`;
@@ -834,7 +908,7 @@ function applyCookLog(doc){
       if(seen[e.id] || e.d<cut) continue;
       seen[e.id]={d:e.d, r:r.id};
       const name=`🍳 ${e.title||r.title||'レシピ'} 1食`;
-      db.meals.push({id:uid(), date:e.d, timing:timingAt(e.ts), name, kcal:num(e.kcal), p:num(e.p), f:num(e.f), c:num(e.c), supp:false, inc:true, src:'kitchen:'+e.id});
+      db.meals.push({id:uid(), date:e.d, timing:timingAt(e.ts), name, kcal:num(e.kcal), p:num(e.p), f:num(e.f), c:num(e.c), fib:e.fib==null?null:num(e.fib), supp:false, inc:true, src:'kitchen:'+e.id});
       res.add++; res.names.push(name);
     }
   }
@@ -910,7 +984,7 @@ document.addEventListener('click', async e=>{
     case 'addMeal': openAddMeal(); break;
     case 'editMeal': openMealEdit(id); break;
     case 'delMeal': { const m=db.meals.find(x=>x.id===id); if(m && confirm(`「${m.name}」を削除しますか？`)){ db.meals=db.meals.filter(x=>x.id!==id); save(); render(); toast('削除しました'); } break; }
-    case 'mealToPreset': { const m=db.meals.find(x=>x.id===id); if(m) openPresetEdit(null,{name:m.name.replace(/\s×\s[\d.]+(\s\(.*\))?$/,''), unitLabel:'1食', kcal:m.kcal, p:m.p, f:m.f, c:m.c, category:m.supp?'サプリ':'市販', inc:m.inc}); break; }
+    case 'mealToPreset': { const m=db.meals.find(x=>x.id===id); if(m) openPresetEdit(null,{name:m.name.replace(/\s×\s[\d.]+(\s\(.*\))?$/,''), unitLabel:'1食', kcal:m.kcal, p:m.p, f:m.f, c:m.c, fib:m.fib, category:m.supp?'サプリ':'市販', inc:m.inc}); break; }
     case 'saveSet': openSaveSet(); break;
     case 'toggleTrainer': state.trainerOpen=!state.trainerOpen; render(); break;
     case 'copyTrainer': toast(await copyText(trainerPrompt(state.date))?'コピーしました。Claudeに貼り付けて送信してください':'コピーできませんでした'); break;
@@ -951,9 +1025,11 @@ document.addEventListener('click', async e=>{
     case 'resetAll': if(confirm('すべてのデータを消去します。先にバックアップを書き出しましたか？') && confirm('本当に消去しますか？元に戻せません。')){ localStorage.removeItem(KEY); db=load(); save(); render(); toast('消去しました'); } break;
     // シート：食事追加
     case 'shMode': syncSheetInputs(); sheet.mode=v; refreshSheet(true); break;
+    case 'copyFiberPrompt': toast(await copyText(fiberPrompt())?'コピーしました。Claudeに貼り付けて送信してください':'コピーできませんでした'); break;
+    case 'applyFiber': { const n=applyFiberReply(document.getElementById('fibReply').value); render(); toast(n?`${n}件の食物繊維を入れました`:'読み取れた食品がありませんでした（食品名が一致しているか確認してください）'); break; }
     case 'copyEstimate': { syncSheetInputs(); toast(await copyText(estimatePrompt(sheet.aiText.trim()))?'コピーしました。Claudeに貼り付けて送信してください':'コピーできませんでした'); break; }
     case 'parseEstimate': { syncSheetInputs(); try{ sheet.est=parseEstimate(sheet.reply); refreshSheet(); document.getElementById('estTop')?.scrollIntoView({behavior:'smooth',block:'start'}); }catch(err){ toast(err.message); } break; }
-    case 'manualRow': syncSheetInputs(); sheet.est=[...(sheet.est||[]), {name:sheet.aiText.trim()||'', kcal:'',p:'',f:'',c:''}]; refreshSheet(); break;
+    case 'manualRow': syncSheetInputs(); sheet.est=[...(sheet.est||[]), {name:sheet.aiText.trim()||'', kcal:'',p:'',f:'',c:'',fib:''}]; refreshSheet(); break;
     case 'estDel': syncSheetInputs(); sheet.est.splice(+v,1); refreshSheet(); break;
     case 'addEstimate': { syncSheetInputs(); const items=sheet.est.filter(e=>String(e.name).trim()&&num(e.kcal,NaN)>=0); if(!items.length){ toast('食品名とカロリーを入力してください'); break; } addMeals(items.map(e=>({...e,name:String(e.name).trim()})), sheet.timing); closeSheet(); render(); toast(`${items.length}品を記録しました`); break; }
     case 'shCat': syncSheetInputs(); sheet.cat=v; refreshSheet(); break;
@@ -962,12 +1038,12 @@ document.addEventListener('click', async e=>{
     case 'addPresets': { syncSheetInputs(); const items=Object.entries(sheet.sel).map(([pid,q])=>scaled(db.presets.find(p=>p.id===pid),q)).filter(Boolean); addMeals(items, sheet.timing); closeSheet(); render(); toast(`${items.length}品を記録しました`); break; }
     case 'applySet': { syncSheetInputs(); const s=db.sets.find(x=>x.id===id); addMeals(s.items, sheet.timing); closeSheet(); render(); toast(`${s.items.length}品を追加しました`); break; }
     // シート：編集
-    case 'saveMealEdit': { const m=db.meals.find(x=>x.id===sheet.id); const name=document.getElementById('eName').value.trim(); const kcal=num(document.getElementById('e_kcal').value,NaN); if(!name||!(kcal>=0)){ toast('食品名とカロリーを正しく入力してください'); break; } Object.assign(m,{name,kcal,p:num(document.getElementById('e_p').value),f:num(document.getElementById('e_f').value),c:num(document.getElementById('e_c').value),timing:document.getElementById('shTiming').value,inc:document.getElementById('eInc').checked}); save(); closeSheet(); render(); toast('食事ログを更新しました'); break; }
+    case 'saveMealEdit': { const m=db.meals.find(x=>x.id===sheet.id); const name=document.getElementById('eName').value.trim(); const kcal=num(document.getElementById('e_kcal').value,NaN); if(!name||!(kcal>=0)){ toast('食品名とカロリーを正しく入力してください'); break; } Object.assign(m,{name,kcal,p:num(document.getElementById('e_p').value),f:num(document.getElementById('e_f').value),c:num(document.getElementById('e_c').value),fib:optNum(document.getElementById('e_fib').value),timing:document.getElementById('shTiming').value,inc:document.getElementById('eInc').checked}); save(); closeSheet(); render(); toast('食事ログを更新しました'); break; }
     case 'savePreset': {
       const name=document.getElementById('fName').value.trim(), kcal=num(document.getElementById('f_kcal').value,NaN);
       if(!name||!(kcal>=0)){ toast('食品名とkcalは必須です'); break; }
       const cat=document.getElementById('fCat').value;
-      const data={name, unitLabel:document.getElementById('fUnit').value.trim(), unitG:num(document.getElementById('fUnitG').value,null), kcal, p:num(document.getElementById('f_p').value), f:num(document.getElementById('f_f').value), c:num(document.getElementById('f_c').value), category:cat, supp:cat==='サプリ', inc:document.getElementById('fInc').checked};
+      const data={name, unitLabel:document.getElementById('fUnit').value.trim(), unitG:num(document.getElementById('fUnitG').value,null), kcal, p:num(document.getElementById('f_p').value), f:num(document.getElementById('f_f').value), c:num(document.getElementById('f_c').value), fib:optNum(document.getElementById('f_fib').value), category:cat, supp:cat==='サプリ', inc:document.getElementById('fInc').checked};
       if(sheet.id) Object.assign(db.presets.find(p=>p.id===sheet.id), data);
       else db.presets.push({id:uid(), order:Math.max(-1,...db.presets.filter(p=>p.category===cat).map(p=>p.order??0))+1, ...data});
       save(); closeSheet(); render(); toast(sheet.id?'更新しました':'プリセットに保存しました'); break;
@@ -975,7 +1051,7 @@ document.addEventListener('click', async e=>{
     case 'delPreset': { const p=db.presets.find(x=>x.id===sheet.id); if(confirm(`「${p.name}」を削除しますか？`)){ db.presets=db.presets.filter(x=>x.id!==sheet.id); save(); closeSheet(); render(); toast('削除しました'); } break; }
     case 'setSel': syncSheetInputs(); sheet.sel[id]=!sheet.sel[id]; refreshSheet(); break;
     case 'setSelAll': syncSheetInputs(); for(const k in sheet.sel) sheet.sel[k]=v==='1'; refreshSheet(); break;
-    case 'doSaveSet': { syncSheetInputs(); if(!sheet.name.trim()){ toast('セット名を入力してください'); break; } const items=mealsOn(state.date).filter(m=>sheet.sel[m.id]).map(({name,kcal,p,f,c,supp,inc})=>({name,kcal,p,f,c,supp,inc})); db.sets.push({id:uid(), name:sheet.name.trim(), memo:'', items}); save(); closeSheet(); render(); toast('セットを保存しました'); break; }
+    case 'doSaveSet': { syncSheetInputs(); if(!sheet.name.trim()){ toast('セット名を入力してください'); break; } const items=mealsOn(state.date).filter(m=>sheet.sel[m.id]).map(({name,kcal,p,f,c,fib,supp,inc})=>({name,kcal,p,f,c,fib,supp,inc})); db.sets.push({id:uid(), name:sheet.name.trim(), memo:'', items}); save(); closeSheet(); render(); toast('セットを保存しました'); break; }
     case 'renameSet': { const n=document.getElementById('setName').value.trim(); if(!n) break; db.sets.find(s=>s.id===sheet.id).name=n; save(); refreshSheet(); render(); toast('セット名を更新しました'); break; }
     case 'setItemMove': { const s=db.sets.find(x=>x.id===sheet.id), i=+v, j=i+(+el.dataset.d); if(j<0||j>=s.items.length) break; [s.items[i],s.items[j]]=[s.items[j],s.items[i]]; save(); refreshSheet(); break; }
     case 'setItemDel': { const s=db.sets.find(x=>x.id===sheet.id); s.items.splice(+v,1); save(); refreshSheet(); render(); toast('アイテムを削除しました'); break; }
