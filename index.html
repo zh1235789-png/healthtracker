@@ -125,7 +125,7 @@ svg text{font-family:inherit}
 'use strict';
 // ===== 定数 =====
 const KEY = 'hmt_v1';
-const APP_VERSION = '2026-12-05.1';
+const APP_VERSION = '2026-12-05.2';
 const TYPES = {
   training:{label:'トレーニング',short:'筋トレ',icon:'🏋️'},
   cardio:{label:'有酸素',short:'有酸素',icon:'🏃'},
@@ -153,6 +153,7 @@ const DEFAULT_PRESETS = [
 // 本人の依頼で後から足す市販品。各端末で1回だけ入れる（消したら戻さない）
 const SEED_PRESETS = [
   {key:'oikos-plain-mutou', name:'オイコス プレーン無糖', unitLabel:'1カップ', unitG:113, kcal:72, p:13, f:0, c:4.4, category:'市販'},
+  {key:'blueberry-raw', name:'ブルーベリー', unitLabel:'100g', unitG:100, kcal:48, p:0.5, f:0.1, c:12.9, category:'食材'},
 ];
 
 // ===== ユーティリティ =====

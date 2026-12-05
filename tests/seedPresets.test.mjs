@@ -20,3 +20,11 @@ test('ユーザーが消したあと開き直しても戻らない', () => {
   const again = loadApp({ storage: { ...app.__store } });
   assert.equal(oikos(again.$('db')).length, 0);
 });
+
+test('ブルーベリーも食材に足される', () => {
+  const app = loadApp({ storage: { [KEY]: JSON.stringify({ presets: [] }) } });
+  const b = app.$('db').presets.filter((p) => p.name === 'ブルーベリー');
+  assert.equal(b.length, 1);
+  assert.equal(b[0].category, '食材');
+  assert.equal(b[0].kcal, 48);
+});
