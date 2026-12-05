@@ -149,6 +149,11 @@ const DEFAULT_PRESETS = [
   ['ホエイプロテイン','1杯',30,120,24,2,3,'サプリ'],['EAA','1杯',10,40,10,0,0,'サプリ'],
 ].map((a,i)=>({id:uid(),name:a[0],unitLabel:a[1],unitG:a[2],kcal:a[3],p:a[4],f:a[5],c:a[6],category:a[7],supp:a[7]==='サプリ',inc:true,order:i}));
 
+// 本人の依頼で後から足す市販品。各端末で1回だけ入れる（消したら戻さない）
+const SEED_PRESETS = [
+  {key:'oikos-plain-mutou', name:'オイコス プレーン無糖', unitLabel:'1カップ', unitG:113, kcal:72, p:13, f:0, c:4.4, category:'市販'},
+];
+
 // ===== ユーティリティ =====
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -179,7 +184,18 @@ function load(){
   o.training = o.training || {};
   o.comments = o.comments || {};
   o.meta = o.meta || {};
+  addSeedPresets(o);
   return o;
+}
+function addSeedPresets(o){
+  const done = o.meta.seededPresets = o.meta.seededPresets || [];
+  for(const sp of SEED_PRESETS){
+    if(done.includes(sp.key)) continue;
+    done.push(sp.key);
+    if(o.presets.some(p=>p.name===sp.name)) continue;
+    const {key, ...d} = sp;
+    o.presets.push({id:uid(), supp:false, inc:true, order:Math.max(-1,...o.presets.filter(p=>p.category===d.category).map(p=>p.order??0))+1, ...d});
+  }
 }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
