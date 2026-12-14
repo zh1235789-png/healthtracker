@@ -204,8 +204,13 @@ function avg(a){ return a.length? a.reduce((x,y)=>x+y,0)/a.length : null; }
 // ===== 保存 =====
 let db = load();
 function load(){
-  let o=null;
-  try{ o=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+  let o=null, raw=null, broken=false;
+  try{ raw=localStorage.getItem(KEY); }catch(e){}
+  if(raw!=null){
+    try{ o=JSON.parse(raw); }catch(e){ o=null; }
+    // 読めないデータで空のまま始めると、次の保存で全記録が上書きされる。元の文字列を別の名前で退避して知らせる（2026-12-14）
+    if(!o || typeof o!=='object' || Array.isArray(o)){ broken=true; try{ localStorage.setItem(KEY+'.broken-'+Date.now(), raw); }catch(e){} o=null; }
+  }
   if(!o) o={};
   o.profile = Object.assign(structuredClone(DEFAULT_PROFILE), o.profile||{});
   o.presets = o.presets || DEFAULT_PRESETS;
@@ -215,6 +220,7 @@ function load(){
   o.training = o.training || {};
   o.comments = o.comments || {};
   o.meta = o.meta || {};
+  if(broken) o.meta.brokenAt = Date.now();
   addSeedPresets(o);
   fillFiber(o);
   return o;
@@ -260,6 +266,10 @@ function render(){
   renderNav();
   const fn = {today:renderToday, weight:renderWeight, food:renderFood, settings:renderSettings}[state.tab];
   fn();
+  if(db.meta.brokenAt){
+    const m=document.getElementById('app');
+    m.innerHTML = `<div class="alert">⚠️ 保存データが読めなかったので、空の状態で始めました。元のデータはこの端末内に別名（${KEY}.broken-…）で退避してあります。⚙ 設定のバックアップから読み込んで戻してください。<br><button class="btn" data-a="dismissBroken" style="margin-top:6px">閉じる</button></div>` + m.innerHTML;
+  }
 }
 function renderNav(){
   const items=[['today','🏠','Today'],['weight','⚖️','体重'],['food','🍽️','食事'],['settings','⚙️','設定']];
@@ -980,6 +990,7 @@ document.addEventListener('click', async e=>{
   switch(a){
     case 'tab': state.tab=v; state.trainerOpen=false; window.scrollTo(0,0); render(); break;
     case 'closeSheet': closeSheet(); break;
+    case 'dismissBroken': delete db.meta.brokenAt; save(); render(); break;
     case 'ksOn': { const t=(document.getElementById('ksToken')||{}).value||''; if(!t.trim()){ toast('トークンを貼ってください'); break; } KS={token:t.trim()}; saveKS(); render(); kitchenPull(true); break; }
     case 'ksOff': if(confirm('この端末の連携を解除しますか？（記録済みの食事は残ります）')){ KS={}; saveKS(); render(); } break;
     case 'ksPull': kitchenPull(true); break;

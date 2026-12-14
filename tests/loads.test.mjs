@@ -2,6 +2,7 @@
 // 純粋関数のテストは関数定義さえあれば通るため、これが無いと
 // 「起動した瞬間に落ちるアプリ」を緑のまま見逃す。
 import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { assertLoads } from './harness.mjs';
 
 test('index.html が例外なく初期化できる', () => {
@@ -12,8 +13,13 @@ test('保存データが空でも初期化できる（初回起動）', () => {
   assertLoads({ today: '2026-09-21T09:00:00+09:00', storage: {} });
 });
 
-test('保存データが壊れていても初期化できる', () => {
-  // localStorage の中身が壊れるのは実際に起こる。ここで落ちるとアプリが開かない
-  const junk = { __proto__: null };
-  assertLoads({ today: '2026-09-21T09:00:00+09:00', storage: new Proxy(junk, { get: () => 'not json{' }) });
+test('保存データが壊れていても起動し、元の文字列を退避して上書きで失わない（2026-12-14）', () => {
+  const raw = '{"meals":[{"id":"x"';
+  const a = assertLoads({ today: '2026-12-14T08:00:00+09:00', storage: { hmt_v1: raw } });
+  const bk = Object.keys(a.__store).filter(k => k.startsWith('hmt_v1.broken-'));
+  assert.equal(bk.length, 1);
+  assert.ok(a.$('db.meta.brokenAt > 0'));
+  a.$('save()');
+  assert.equal(a.__store[bk[0]], raw);
+  a.$('render()');
 });
