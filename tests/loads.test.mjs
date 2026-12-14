@@ -23,3 +23,11 @@ test('保存データが壊れていても起動し、元の文字列を退避�
   assert.equal(a.__store[bk[0]], raw);
   a.$('render()');
 });
+
+test('退避に失敗したら（容量不足など）元のデータを上書きしない（Codex指摘）', () => {
+  const a = assertLoads({ today: '2026-12-14T08:00:00+09:00', storage: {} });
+  a.$('localStorage.setItem = (k, v) => { if (String(k).includes(".broken-")) throw new Error("QuotaExceeded"); __store[k] = String(v); }');
+  a.__store.hmt_v1 = '{"meals":[';
+  a.$('db = load(); save()');
+  assert.equal(a.__store.hmt_v1, '{"meals":[');
+});

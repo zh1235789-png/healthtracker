@@ -202,6 +202,7 @@ function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg
 function avg(a){ return a.length? a.reduce((x,y)=>x+y,0)/a.length : null; }
 
 // ===== 保存 =====
+let saveBlocked = false;   // 読めないデータを退避できなかったときは上書きしない
 let db = load();
 function load(){
   let o=null, raw=null, broken=false;
@@ -209,7 +210,7 @@ function load(){
   if(raw!=null){
     try{ o=JSON.parse(raw); }catch(e){ o=null; }
     // 読めないデータで空のまま始めると、次の保存で全記録が上書きされる。元の文字列を別の名前で退避して知らせる（2026-12-14）
-    if(!o || typeof o!=='object' || Array.isArray(o)){ broken=true; try{ localStorage.setItem(KEY+'.broken-'+Date.now(), raw); }catch(e){} o=null; }
+    if(!o || typeof o!=='object' || Array.isArray(o)){ broken=true; try{ localStorage.setItem(KEY+'.broken-'+Date.now(), raw); }catch(e){ saveBlocked=true; } o=null; }
   }
   if(!o) o={};
   o.profile = Object.assign(structuredClone(DEFAULT_PROFILE), o.profile||{});
@@ -236,6 +237,7 @@ function addSeedPresets(o){
   }
 }
 function save(){
+  if(saveBlocked){ alert('保存を止めています（元のデータを退避できなかったので、上書きすると失われます）。端末の空き容量を空けてからアプリを開き直してください。'); return; }
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
   catch(e){ alert('保存に失敗しました（端末の空き容量やプライベートモードを確認してください）'); }
 }
