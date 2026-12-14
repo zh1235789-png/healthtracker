@@ -66,3 +66,12 @@ test('cookLog から記録が消えても、取り消しの印が無ければ食
   const undone = doc([E1]); undone.recipes[0].uncooked = { ck2: ts('20:00') };
   assert.equal(a.$(`applyCookLog(${JSON.stringify(undone)}).del`), 1);
 });
+test('取り消しの印がある記録は、cookLog に残っていても取り込まず、入っていれば消す（Codex指摘）', () => {
+  const a = loadApp({ today: NOW, expectClean: true });
+  const d = doc([E1]); d.recipes[0].uncooked = { ck1: ts('19:30') };
+  assert.equal(a.$(`applyCookLog(${JSON.stringify(d)}).add`), 0);
+  const b = loadApp({ today: NOW, expectClean: true });
+  b.$(`applyCookLog(${JSON.stringify(doc([E1]))})`);
+  assert.equal(b.$(`applyCookLog(${JSON.stringify(d)}).del`), 1);
+  assert.equal(b.$(`applyCookLog(${JSON.stringify(d)}).add`), 0);
+});
