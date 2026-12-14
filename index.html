@@ -909,6 +909,8 @@ function applyCookLog(doc){
       if(!e || !e.id || !/^\d{4}-\d{2}-\d{2}$/.test(e.d||'')) continue;
       // 取り消した記録が古い同期データで cookLog に戻ってきても取り込まない（Codex指摘）
       if(undone.has(e.id)) continue;
+      // PFC の無いレシピの「作った」は回数を合わせるためだけの記録（nopfc）。食事には入れない
+      if(e.nopfc || !(Number(e.kcal)>0)) continue;
       live.add(e.id);
       if(seen[e.id] || e.d<cut) continue;
       seen[e.id]={d:e.d, r:r.id};

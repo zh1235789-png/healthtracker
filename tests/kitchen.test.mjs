@@ -75,3 +75,9 @@ test('取り消しの印がある記録は、cookLog に残っていても取り
   assert.equal(b.$(`applyCookLog(${JSON.stringify(d)}).del`), 1);
   assert.equal(b.$(`applyCookLog(${JSON.stringify(d)}).add`), 0);
 });
+test('PFC の無い「作った」の記録（nopfc）は食事に入れない', () => {
+  const a = loadApp({ today: NOW, expectClean: true });
+  const r = norm(a.$(`applyCookLog(${JSON.stringify(doc([{ id: 'ckx', d: '2026-12-04', ts: ts('19:00'), title: '外食', nopfc: true }]))})`));
+  assert.equal(r.add, 0);
+  assert.equal(a.$(`db.meals.filter(m => m.src === 'kitchen:ckx').length`), 0);
+});
