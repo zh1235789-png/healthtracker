@@ -940,6 +940,17 @@ function applyCookLog(doc){
   if(res.add||res.del) save();
   return res;
 }
+// Gist の一覧は1ページ100件まで。100本を超えても見つかるようにページを回す（2026-12-14）
+async function findGist(file, get = ksGh){
+  for (let page = 1; page <= 30; page++){
+    const list = await get('/gists?per_page=100&page=' + page);
+    if (!Array.isArray(list) || !list.length) return null;
+    const g = list.find(x => x && x.files && x.files[file]);
+    if (g) return g;
+    if (list.length < 100) return null;
+  }
+  return null;
+}
 async function ksGh(path){
   const r=await fetch('https://api.github.com'+path, {cache:'no-store', headers:{'Authorization':'Bearer '+KS.token, 'Accept':'application/vnd.github+json'}});
   if(!r.ok) throw new Error(r.status===401?'トークンが無効か期限切れです':(r.status===403||r.status===404)?'トークンにgist権限がありません（'+r.status+'）':'GitHubエラー '+r.status);
@@ -951,12 +962,12 @@ async function kitchenPull(manual){
   ksBusy=true;
   try{
     if(!KS.gistId){
-      const list=await ksGh('/gists?per_page=100');
-      const g=list.find(x=>x.files && x.files[KS_FILE]);
+      const g=await findGist(KS_FILE, ksGh);
       if(!g) throw new Error('食材とレシピの同期用Gistが見つかりません（先に食材とレシピで同期を接続してください）');
       KS.gistId=g.id;
     }
-    const g=await ksGh('/gists/'+KS.gistId);
+    // 保存してある Gist が消えていたら（404）、ファイル名で探し直す（2026-12-14）
+    const g=await ksGh('/gists/'+KS.gistId).catch(async e=>{ if(!/（404）/.test(e.message)) throw e; const f=await findGist(KS_FILE, ksGh); if(!f){ KS.gistId=null; throw new Error('食材とレシピの同期用Gistが見つかりません（先に食材とレシピで同期を接続してください）'); } KS.gistId=f.id; return ksGh('/gists/'+KS.gistId); });
     const f=g.files && g.files[KS_FILE];
     if(!f) throw new Error('Gistに '+KS_FILE+' がありません');
     let text=f.content;
