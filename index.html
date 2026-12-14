@@ -900,9 +900,11 @@ function applyCookLog(doc){
   const res={add:0, del:0, names:[]};
   if(!doc || doc.app!=='kitchen-recipes' || !Array.isArray(doc.recipes)) return res;
   const seen=db.meta.kitchenSeen=db.meta.kitchenSeen||{};
-  const cut=addDays(todayStr(),-14), live=new Set(), recipes=new Set();
+  const cut=addDays(todayStr(),-14), live=new Set(), undone=new Set();
   for(const r of doc.recipes){
-    if(!r || !r.id) continue; recipes.add(r.id);
+    if(!r || !r.id) continue;
+    // 食材とレシピで「最後の記録を取り消す」を押した記録には取り消しの印（uncooked）が付く
+    if(r.uncooked && typeof r.uncooked==='object') for(const id of Object.keys(r.uncooked)) undone.add(id);
     for(const e of Array.isArray(r.cookLog)?r.cookLog:[]){
       if(!e || !e.id || !/^\d{4}-\d{2}-\d{2}$/.test(e.d||'')) continue;
       live.add(e.id);
@@ -914,11 +916,10 @@ function applyCookLog(doc){
     }
   }
   for(const id of Object.keys(seen)){
-    if(live.has(id)) continue;
     const s=seen[id];
-    // レシピは残っているのに記録だけ無い＝「最後の記録を取り消す」。レシピごと消した場合は食べた記録として残す
-    if(recipes.has(s.r)){ const n=db.meals.length; db.meals=db.meals.filter(m=>m.src!=='kitchen:'+id); res.del+=n-db.meals.length; delete seen[id]; }
-    else if(s.d<addDays(todayStr(),-60)) delete seen[id];
+    // 消すのは取り消しの印があるときだけ。cookLog に無いだけ（同期で落ちた・レシピごと消した）なら食べた記録として残す
+    if(undone.has(id) && !live.has(id)){ const n=db.meals.length; db.meals=db.meals.filter(m=>m.src!=='kitchen:'+id); res.del+=n-db.meals.length; delete seen[id]; }
+    else if(!live.has(id) && s.d<addDays(todayStr(),-60)) delete seen[id];
   }
   if(res.add||res.del) save();
   return res;
@@ -946,7 +947,7 @@ async function kitchenPull(manual){
     if(f.truncated) text=await (await fetch(f.raw_url,{cache:'no-store'})).text();
     const res=applyCookLog(JSON.parse(text));
     KS.last=Date.now(); KS.err='';
-    if(res.add||res.del){ render(); toast(res.add?`食材とレシピから${res.add}品を記録しました`:`取り消された${res.del}品を削除しました`); }
+    if(res.add||res.del){ render(); toast([res.add?`食材とレシピから${res.add}品を記録しました`:'', res.del?`取り消された${res.del}品を削除しました`:''].filter(Boolean).join('・')); }
     else if(manual) toast('新しい「作った」はありません');
   }catch(e){
     KS.err=(navigator.onLine===false)?'オフライン':e.message;

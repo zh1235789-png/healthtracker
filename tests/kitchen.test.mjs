@@ -28,10 +28,11 @@ test('こちらで消した食事は、次の確認で生き返らない', () =>
   a.$(`db.meals = db.meals.filter(m => m.src !== 'kitchen:ck1')`);
   assert.equal(a.$(`applyCookLog(${JSON.stringify(doc([E1]))}).add`), 0);
 });
-test('食材とレシピで取り消すと消える。レシピごと消したときは残す', () => {
+test('食材とレシピで取り消すと（取り消しの印があると）消える。レシピごと消したときは残す', () => {
   const a = loadApp({ today: NOW, expectClean: true });
   a.$(`applyCookLog(${JSON.stringify(doc([E1, { ...E1, id: 'ck2', title: '別' }]))})`);
-  const r = norm(a.$(`applyCookLog(${JSON.stringify(doc([E1]))})`));
+  const undone = doc([E1]); undone.recipes[0].uncooked = { ck2: ts('19:30') };
+  const r = norm(a.$(`applyCookLog(${JSON.stringify(undone)})`));
   assert.equal(r.del, 1);
   assert.equal(a.$(`db.meals.filter(m => m.src === 'kitchen:ck2').length`), 0);
   const r2 = norm(a.$(`applyCookLog(${JSON.stringify({ ...doc([]), recipes: [] })})`));
@@ -52,4 +53,16 @@ test('設定タブに連携の欄が出る', () => {
   const a = loadApp({ today: NOW, expectClean: true });
   assert.match(a.$(`kitchenCardHtml()`), /食材とレシピ/);
   a.$(`state.tab = 'settings'; render()`);
+});
+test('cookLog から記録が消えても、取り消しの印が無ければ食事は残る（同期で落ちた場合）', () => {
+  const a = loadApp({ today: NOW, expectClean: true });
+  a.$(`applyCookLog(${JSON.stringify(doc([E1, { ...E1, id: 'ck2', title: '別' }]))})`);
+  const r = norm(a.$(`applyCookLog(${JSON.stringify(doc([E1]))})`));
+  assert.equal(r.del, 0);
+  assert.equal(a.$(`db.meals.filter(m => m.src === 'kitchen:ck2').length`), 1);
+  // 同期で記録が戻ってきても二重には入らない
+  assert.equal(a.$(`applyCookLog(${JSON.stringify(doc([E1, { ...E1, id: 'ck2', title: '別' }]))}).add`), 0);
+  // あとで取り消しの印が届いたら消える
+  const undone = doc([E1]); undone.recipes[0].uncooked = { ck2: ts('20:00') };
+  assert.equal(a.$(`applyCookLog(${JSON.stringify(undone)}).del`), 1);
 });
